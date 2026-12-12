@@ -157,10 +157,10 @@ function rosterGroups(app, files, key, now) {
     const m = new Map(order.map((l) => [l, []]));
     for (const f of members)
       m.get(label(info.get(f))).push(f);
-    const out = order.map((l) => ({ label: l, files: m.get(l).sort(sort) })).filter((g) => g.files.length);
+    const out2 = order.map((l) => ({ label: l, files: m.get(l).sort(sort) })).filter((g) => g.files.length);
     if (others.length)
-      out.push({ label: "Other notes", files: others });
-    return out;
+      out2.push({ label: "Other notes", files: others });
+    return out2;
   };
   if (key === "attention") {
     return buckets(
@@ -184,7 +184,10 @@ function rosterGroups(app, files, key, now) {
     const label = (i) => i.recommend === "expired" ? "Expired" : i.recommend === "expiring" ? "Expiring" : i.recommend === "current" ? "Current" : "Unknown or none";
     return buckets(["Expiring", "Expired", "Unknown or none", "Current"], label, byName);
   }
-  return [{ label: "A \u2192 Z", files: [...files].sort(byName) }];
+  const out = [{ label: "A \u2192 Z", files: [...members].sort(byName) }];
+  if (others.length)
+    out.push({ label: "Other notes", files: others });
+  return out;
 }
 function isRosterFolder(app, files) {
   const md = files.filter((f) => f.extension === "md");
@@ -493,6 +496,49 @@ var NavigatorView = class extends import_obsidian2.ItemView {
     const footer = this.filesEl.createDiv("tpn-files-footer");
     footer.createSpan({ text: "drag \u283F onto a folder to move" });
     footer.createSpan({ text: "\u2318\u2325\u2192" });
+    this.setupSwipeBack();
+  }
+  /** Narrow mode: swipe right on the file list to go back to folders. The
+   *  list follows the finger; past 30% of its width it lets go to folders. */
+  setupSwipeBack() {
+    const list = this.filesEl;
+    let start = null;
+    const reset = () => {
+      list.style.transform = "";
+      list.style.transition = "";
+      start = null;
+    };
+    this.registerDomEvent(list, "touchstart", (e) => {
+      if (e.touches.length !== 1 || !this.contentEl.hasClass("is-narrow") || this.narrowShowFolders)
+        return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null };
+    }, { passive: true });
+    this.registerDomEvent(list, "touchmove", (e) => {
+      if (!start)
+        return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (!start.axis) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10)
+          return;
+        start.axis = Math.abs(dx) > Math.abs(dy) && dx > 0 ? "x" : "y";
+      }
+      if (start.axis !== "x")
+        return;
+      list.style.transition = "none";
+      list.style.transform = `translateX(${Math.max(0, dx)}px)`;
+    }, { passive: true });
+    this.registerDomEvent(list, "touchend", (e) => {
+      if (!start)
+        return;
+      const swiped = start.axis === "x" && e.changedTouches[0].clientX - start.x > list.clientWidth * 0.3;
+      reset();
+      if (swiped) {
+        this.narrowShowFolders = true;
+        this.updateNarrowMode();
+      }
+    });
+    this.registerDomEvent(list, "touchcancel", reset);
   }
   // ── Data ────────────────────────────────────────────────────────────────
   /** _inbox first, normal folders A→Z, then archive/system sunk at the bottom. */
@@ -872,6 +918,18 @@ var NavigatorView = class extends import_obsidian2.ItemView {
       this.contentEl.removeClass("tpn-dragging");
       this.contentEl.findAll(".is-drop-target").forEach((el) => el.removeClass("is-drop-target"));
     });
+    row.addEventListener("mouseover", (e) => {
+      if (e.buttons || this.draggedFile)
+        return;
+      this.app.workspace.trigger("hover-link", {
+        event: e,
+        source: VIEW_TYPE_NAVIGATOR,
+        hoverParent: this,
+        targetEl: row,
+        linktext: file.path,
+        sourcePath: file.path
+      });
+    });
     row.addEventListener("click", () => this.selectFile(file));
     row.addEventListener("contextmenu", (e) => {
       e.preventDefault();
@@ -1149,6 +1207,10 @@ var TwoPaneNavigatorPlugin = class extends import_obsidian4.Plugin {
     await this.loadData_();
     this.applyBodyTheme();
     this.registerView(VIEW_TYPE_NAVIGATOR, (leaf) => new NavigatorView(leaf, this));
+    this.registerHoverLinkSource(VIEW_TYPE_NAVIGATOR, {
+      display: "Two-Pane Navigator",
+      defaultMod: true
+    });
     this.addRibbonIcon("folder-tree", "Two-Pane Navigator", () => this.activateView());
     this.addCommand({
       id: "open-navigator",

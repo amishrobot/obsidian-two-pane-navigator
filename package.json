@@ -1,6 +1,6 @@
 {
   "name": "obsidian-two-pane-navigator",
-  "version": "0.7.7",
+  "version": "0.8.0",
   "description": "Two-pane vault navigator for Obsidian",
   "main": "main.js",
   "scripts": {
