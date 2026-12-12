@@ -31,6 +31,12 @@ export default class TwoPaneNavigatorPlugin extends Plugin {
     this.applyBodyTheme();
 
     this.registerView(VIEW_TYPE_NAVIGATOR, (leaf: WorkspaceLeaf) => new NavigatorView(leaf, this));
+    // ⌘-hover a note row for Obsidian's Page Preview, same as the core file
+    // explorer. Toggle the modifier under Settings → Page preview.
+    this.registerHoverLinkSource(VIEW_TYPE_NAVIGATOR, {
+      display: 'Two-Pane Navigator',
+      defaultMod: true,
+    });
 
     this.addRibbonIcon('folder-tree', 'Two-Pane Navigator', () => this.activateView());
 

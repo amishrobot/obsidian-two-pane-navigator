@@ -238,6 +238,46 @@ export class NavigatorView extends ItemView {
     const footer = this.filesEl.createDiv('tpn-files-footer');
     footer.createSpan({ text: 'drag ⠿ onto a folder to move' });
     footer.createSpan({ text: '⌘⌥→' });
+
+    this.setupSwipeBack();
+  }
+
+  /** Narrow mode: swipe right on the file list to go back to folders. The
+   *  list follows the finger; past 30% of its width it lets go to folders. */
+  private setupSwipeBack(): void {
+    const list = this.filesEl;
+    let start: { x: number; y: number; axis: 'x' | 'y' | null } | null = null;
+    const reset = () => {
+      list.style.transform = '';
+      list.style.transition = '';
+      start = null;
+    };
+    this.registerDomEvent(list, 'touchstart', (e) => {
+      if (e.touches.length !== 1 || !this.contentEl.hasClass('is-narrow') || this.narrowShowFolders) return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null };
+    }, { passive: true });
+    this.registerDomEvent(list, 'touchmove', (e) => {
+      if (!start) return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (!start.axis) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        start.axis = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'x' : 'y';
+      }
+      if (start.axis !== 'x') return;
+      list.style.transition = 'none';
+      list.style.transform = `translateX(${Math.max(0, dx)}px)`;
+    }, { passive: true });
+    this.registerDomEvent(list, 'touchend', (e) => {
+      if (!start) return;
+      const swiped = start.axis === 'x' && e.changedTouches[0].clientX - start.x > list.clientWidth * 0.3;
+      reset();
+      if (swiped) {
+        this.narrowShowFolders = true;
+        this.updateNarrowMode();
+      }
+    });
+    this.registerDomEvent(list, 'touchcancel', reset);
   }
 
   // ── Data ────────────────────────────────────────────────────────────────
@@ -650,6 +690,17 @@ export class NavigatorView extends ItemView {
       this.contentEl.findAll('.is-drop-target').forEach((el) => el.removeClass('is-drop-target'));
     });
 
+    row.addEventListener('mouseover', (e) => {
+      if (e.buttons || this.draggedFile) return;
+      this.app.workspace.trigger('hover-link', {
+        event: e,
+        source: VIEW_TYPE_NAVIGATOR,
+        hoverParent: this,
+        targetEl: row,
+        linktext: file.path,
+        sourcePath: file.path,
+      });
+    });
     row.addEventListener('click', () => this.selectFile(file));
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
